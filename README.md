@@ -89,6 +89,19 @@ The password is checked in constant time. A wrong password is rate-limited
 after a correct one; restarting the screen or changing the password invalidates
 old sessions.
 
+## Troubleshooting
+
+- **The page opens on this laptop but times out on the other one, while ping
+  works.** A firewall is dropping the connection. With ufw (whose default
+  policy drops incoming connections but lets ICMP through), allow the ports:
+
+  ```bash
+  sudo ufw allow 8210:8230/tcp
+  ```
+
+- **The browser shows a security error.** Some browsers try `https://` first;
+  type the address with `http://` explicitly. The page is plain HTTP by design.
+
 ## Layout
 
 ```text
