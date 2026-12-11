@@ -20,6 +20,7 @@
 #include <wayland-client.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "keymap.h"
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
 
@@ -65,34 +66,20 @@ void handleGlobalRemove(void *, wl_registry *, uint32_t) {}
 
 const wl_registry_listener registryListener = {handleGlobal, handleGlobalRemove};
 
-bool uploadKeymap(InputState *state, const QByteArray &layout) {
-    xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-    if (!context)
-        return false;
-    xkb_rule_names names{"evdev", "pc105", layout.isEmpty() ? "us" : layout.constData(), "", ""};
-    xkb_keymap *keymap = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-    if (!keymap) {
-        xkb_context_unref(context);
-        return false;
-    }
-    char *text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
-    const QByteArray bytes = text ? QByteArray(text) : QByteArray();
-    free(text);
-    xkb_keymap_unref(keymap);
-    xkb_context_unref(context);
-    if (bytes.isEmpty())
+bool uploadKeymap(InputState *state, const QByteArray &keymap) {
+    if (keymap.isEmpty())
         return false;
 
     const int fd = static_cast<int>(syscall(SYS_memfd_create, "spare-keymap", MFD_CLOEXEC));
     if (fd < 0)
         return false;
-    if (ftruncate(fd, bytes.size()) != 0) {
+    if (ftruncate(fd, keymap.size()) != 0) {
         close(fd);
         return false;
     }
     ssize_t written = 0;
-    while (written < bytes.size()) {
-        const ssize_t n = write(fd, bytes.constData() + written, bytes.size() - written);
+    while (written < keymap.size()) {
+        const ssize_t n = write(fd, keymap.constData() + written, keymap.size() - written);
         if (n <= 0) {
             close(fd);
             return false;
@@ -100,7 +87,7 @@ bool uploadKeymap(InputState *state, const QByteArray &layout) {
         written += n;
     }
     zwp_virtual_keyboard_v1_keymap(state->keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd,
-                                   static_cast<uint32_t>(bytes.size()));
+                                   static_cast<uint32_t>(keymap.size()));
     close(fd);
     return true;
 }
@@ -117,6 +104,7 @@ struct RemoteInput::Private {
         bool pressed = false;
         double steps = 0;
         quint32 code = 0;
+        QChar character;
         quint32 modifiers = 0;
     };
 
@@ -173,7 +161,8 @@ struct RemoteInput::Private {
         }
         state.pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(state.pointerManager, state.seat);
         state.keyboard = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(state.keyboardManager, state.seat);
-        uploadKeymap(&state, layout);
+        const KeyLayout keyLayout(QString::fromUtf8(layout));
+        uploadKeymap(&state, keyLayout.text());
         wl_display_roundtrip(state.display);
 
         while (!stopped.load()) {
@@ -209,9 +198,25 @@ struct RemoteInput::Private {
                     if (state.pointerManagerVersion >= 2)
                         zwlr_virtual_pointer_v1_frame(state.pointer);
                 } else if (command.type == Type::Key) {
-                    zwp_virtual_keyboard_v1_modifiers(state.keyboard, command.modifiers, 0, 0, 0);
-                    // Virtual keyboards take XKB keycodes: an evdev code plus 8.
-                    zwp_virtual_keyboard_v1_key(state.keyboard, nowMs(), command.code + 8,
+                    quint32 code = command.code;
+                    quint32 modifiers = command.modifiers;
+                    if (!command.character.isNull()) {
+                        const KeyLayout::Stroke stroke = keyLayout.stroke(command.character);
+                        if (stroke.evdev != 0) {
+                            code = stroke.evdev;
+                            // The layout decides Shift and AltGr; Ctrl, Alt and
+                            // Super still mean the shortcut the user pressed,
+                            // unless the character itself needs AltGr, which
+                            // browsers report as Ctrl+Alt.
+                            modifiers = stroke.modifiers;
+                            if ((stroke.modifiers & ~1u) == 0)
+                                modifiers |= command.modifiers & (4u | 8u | 64u);
+                        }
+                    }
+                    zwp_virtual_keyboard_v1_modifiers(state.keyboard, modifiers, 0, 0, 0);
+                    // Wayland keyboards take evdev codes; the compositor adds
+                    // the XKB offset itself.
+                    zwp_virtual_keyboard_v1_key(state.keyboard, nowMs(), code,
                                                 command.pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
                                                                 : WL_KEYBOARD_KEY_STATE_RELEASED);
                 }
@@ -320,10 +325,11 @@ void RemoteInput::scroll(double steps) {
     d->post(command);
 }
 
-void RemoteInput::key(quint32 evdevCode, bool pressed, quint32 modifiers) {
+void RemoteInput::key(quint32 evdevCode, QChar character, bool pressed, quint32 modifiers) {
     Private::Command command;
     command.type = Private::Type::Key;
     command.code = evdevCode;
+    command.character = character;
     command.pressed = pressed;
     command.modifiers = modifiers;
     d->post(command);

@@ -2,6 +2,10 @@
 
 #include <QHash>
 
+#include <xkbcommon/xkbcommon.h>
+
+#include <cstdlib>
+
 namespace {
 
 QHash<QString, quint32> buildMap() {
@@ -71,4 +75,87 @@ QHash<QString, quint32> buildMap() {
 quint32 KeyMap::evdev(const QString &code) {
     static const QHash<QString, quint32> map = buildMap();
     return map.value(code, 0);
+}
+
+struct KeyLayout::Private {
+    xkb_context *context = nullptr;
+    xkb_keymap *keymap = nullptr;
+    QByteArray text;
+    QHash<quint32, Stroke> strokes; // keysym to how it is typed
+
+    ~Private() {
+        if (keymap)
+            xkb_keymap_unref(keymap);
+        if (context)
+            xkb_context_unref(context);
+    }
+
+    // Every printable keysym the layout can type, with the fewest modifiers
+    // that reach it: a character prefers its plain key over one that happens
+    // to need Shift or AltGr.
+    void collectStrokes() {
+        xkb_state *state = xkb_state_new(keymap);
+        if (!state)
+            return;
+        const xkb_keycode_t first = xkb_keymap_min_keycode(keymap);
+        const xkb_keycode_t last = xkb_keymap_max_keycode(keymap);
+        for (int bits = 0; bits <= 8; ++bits) {
+            for (quint32 mask = 0; mask < 256u; ++mask) {
+                if (int(qPopulationCount(mask)) != bits)
+                    continue;
+                xkb_state_update_mask(state, mask, 0, 0, 0, 0, 0);
+                for (xkb_keycode_t code = first; code <= last; ++code) {
+                    const xkb_keysym_t keysym = xkb_state_key_get_one_sym(state, code);
+                    if (keysym == XKB_KEY_NoSymbol || strokes.contains(keysym)
+                        || xkb_keysym_to_utf32(keysym) == 0)
+                        continue;
+                    // The compositor takes evdev codes and adds the XKB offset
+                    // itself, so store the code without it.
+                    strokes.insert(keysym, Stroke{quint32(code) - 8, mask});
+                }
+            }
+        }
+        xkb_state_unref(state);
+    }
+};
+
+KeyLayout::KeyLayout(const QString &layout) : d(new Private) {
+    d->context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    if (!d->context)
+        return;
+    // The names only borrow the bytes while the call runs, so each attempt
+    // keeps its own buffer alive.
+    const auto compile = [this](const QByteArray &name) {
+        xkb_rule_names names{"evdev", "pc105", name.constData(), "", ""};
+        return xkb_keymap_new_from_names(d->context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    };
+    const QByteArray name = layout.isEmpty() ? QByteArrayLiteral("us") : layout.toUtf8();
+    d->keymap = compile(name);
+    // An unknown layout name falls back to the one every keymap has.
+    if (!d->keymap && name != "us")
+        d->keymap = compile(QByteArrayLiteral("us"));
+    if (!d->keymap)
+        return;
+    char *text = xkb_keymap_get_as_string(d->keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
+    if (text) {
+        d->text = QByteArray(text);
+        std::free(text);
+    }
+    d->collectStrokes();
+}
+
+KeyLayout::~KeyLayout() = default;
+
+bool KeyLayout::isValid() const {
+    return d->keymap && !d->text.isEmpty();
+}
+
+QByteArray KeyLayout::text() const {
+    return d->text;
+}
+
+KeyLayout::Stroke KeyLayout::stroke(QChar character) const {
+    if (!d->keymap || !character.isPrint())
+        return {};
+    return d->strokes.value(xkb_utf32_to_keysym(character.unicode()));
 }

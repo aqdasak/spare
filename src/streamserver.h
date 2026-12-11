@@ -29,6 +29,9 @@ public:
     void setPassword(const QString &password);
     void setHostName(const QString &hostName);
     void setScreenSize(int width, int height);
+    // Whether the browser's mouse and keyboard reach the host at all.
+    void setInputAllowed(bool allowed);
+    bool inputAllowed() const { return m_inputAllowed; }
     void setTheme(const QColor &accent, const QColor &accentForeground, const QColor &background,
                   const QColor &foreground);
 
@@ -39,7 +42,7 @@ signals:
     void pointerMoved(double u, double v);
     void pointerButton(int button, bool pressed);
     void pointerScrolled(double steps);
-    void keyEvent(quint32 code, bool pressed, quint32 modifiers);
+    void keyEvent(quint32 code, QChar character, bool pressed, quint32 modifiers);
 
     void viewersChanged();
     void failed(const QString &message);
@@ -79,4 +82,5 @@ private:
     QColor m_foreground = QColor("#ebdbb2");
     QHash<QString, int> m_failures;
     QHash<QString, qint64> m_blockedUntil;
+    bool m_inputAllowed = true;
 };

@@ -545,6 +545,35 @@ private slots:
         QCOMPARE(KeyMap::evdev("Unidentified"), 0u);
     }
 
+    void keyLayoutTypesTheCharacterTyped() {
+        // The viewer's layout can differ from the host's, so a character is
+        // typed by finding it in the host's keymap, not by its QWERTY place.
+        const KeyLayout us("us");
+        QVERIFY(us.isValid());
+        QVERIFY(!us.text().isEmpty());
+        QCOMPARE(us.stroke('a').evdev, 30u);
+        QCOMPARE(us.stroke('a').modifiers, 0u);
+        QCOMPARE(us.stroke('A').evdev, 30u);
+        QCOMPARE(us.stroke('A').modifiers, 1u); // Shift
+        QCOMPARE(us.stroke('1').evdev, 2u);
+        QCOMPARE(us.stroke('!').evdev, 2u);
+        QCOMPARE(us.stroke('!').modifiers, 1u);
+        QCOMPARE(us.stroke(' ').evdev, 57u);
+        // A character no layout has a key for is not typed.
+        QCOMPARE(us.stroke(QChar(0x4E2D)).evdev, 0u);
+
+        // On Colemak the key that types "f" sits where QWERTY has E.
+        const KeyLayout colemak("colemak");
+        QVERIFY(colemak.isValid());
+        QCOMPARE(colemak.stroke('f').evdev, 18u);
+        QCOMPARE(colemak.stroke('e').evdev, 37u);
+
+        // An unknown layout name falls back to us rather than typing nothing.
+        const KeyLayout unknown("no-such-layout");
+        QVERIFY(unknown.isValid());
+        QCOMPARE(unknown.stroke('a').evdev, 30u);
+    }
+
     void serverLetsThePasswordIn() {
         StreamServer server;
         server.setPassword("hunter2");
@@ -632,11 +661,12 @@ private slots:
         QCOMPARE(scroll.count(), 1);
         QCOMPARE(scroll.at(0).at(0).toDouble(), -2.0);
 
-        QCOMPARE(browser.post("/api/input", R"({"t":"k","c":"KeyA","p":1,"m":4})", headers).status, 204);
+        QCOMPARE(browser.post("/api/input", R"({"t":"k","c":"KeyA","k":"a","p":1,"m":4})", headers).status, 204);
         QCOMPARE(key.count(), 1);
         QCOMPARE(key.at(0).at(0).toUInt(), 30u);
-        QCOMPARE(key.at(0).at(1).toBool(), true);
-        QCOMPARE(key.at(0).at(2).toUInt(), 4u);
+        QCOMPARE(key.at(0).at(1).toChar(), QChar('a'));
+        QCOMPARE(key.at(0).at(2).toBool(), true);
+        QCOMPARE(key.at(0).at(3).toUInt(), 4u);
 
         // Out of range fractions are clamped, and an unknown key never fires.
         QCOMPARE(browser.post("/api/input", R"({"t":"m","x":4,"y":-2})", headers).status, 204);
@@ -648,6 +678,30 @@ private slots:
         // The password is not a session: a new one drops the old cookie.
         server.setPassword("other");
         QCOMPARE(browser.get("/api/info", {"Cookie: " + cookie}).status, 401);
+    }
+
+    void serverCanTurnTheBrowserInputOff() {
+        StreamServer server;
+        server.setPassword("pass");
+        QVERIFY(server.listen(0));
+        Browser browser(server.port());
+        const QByteArray cookie = Browser::cookie(browser.post("/login", "password=pass"));
+        const QList<QByteArray> headers{"Cookie: " + cookie, "Content-Type: application/json"};
+        QSignalSpy moved(&server, &StreamServer::pointerMoved);
+        QSignalSpy key(&server, &StreamServer::keyEvent);
+
+        server.setInputAllowed(false);
+        QCOMPARE(browser.post("/api/input", R"({"t":"m","x":0.5,"y":0.5})", headers).status, 204);
+        QCOMPARE(browser.post("/api/input", R"({"t":"k","c":"KeyA","k":"a","p":1,"m":0})", headers).status, 204);
+        QCOMPARE(moved.count(), 0);
+        QCOMPARE(key.count(), 0);
+        // The page can see it and grey out its controls.
+        const QJsonObject info = QJsonDocument::fromJson(browser.get("/api/info", {"Cookie: " + cookie}).body).object();
+        QCOMPARE(info.value("input").toBool(), false);
+
+        server.setInputAllowed(true);
+        QCOMPARE(browser.post("/api/input", R"({"t":"m","x":0.5,"y":0.5})", headers).status, 204);
+        QCOMPARE(moved.count(), 1);
     }
 
     void serverSlowsDownPasswordGuessing() {
@@ -892,6 +946,14 @@ private slots:
         // Space starts the spare screen, and Space stops it again.
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY_WITH_TIMEOUT(backend.running(), 10000);
+        // Input is on by default, and the checkbox follows the backend both
+        // ways: the toggle is the only door to the virtual input.
+        auto *allow = item(window->contentItem(), "allowInput");
+        QVERIFY(allow);
+        QVERIFY(allow->property("checked").toBool());
+        backend.setInputAllowed(false);
+        QTRY_VERIFY(!allow->property("checked").toBool());
+        backend.setInputAllowed(true);
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.running(), 5000);
 

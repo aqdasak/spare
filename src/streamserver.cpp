@@ -98,6 +98,10 @@ void StreamServer::setScreenSize(int width, int height) {
     m_height = qMax(1, height);
 }
 
+void StreamServer::setInputAllowed(bool allowed) {
+    m_inputAllowed = allowed;
+}
+
 void StreamServer::setTheme(const QColor &accent, const QColor &accentForeground, const QColor &background,
                             const QColor &foreground) {
     m_accent = accent;
@@ -247,10 +251,17 @@ void StreamServer::handle(QTcpSocket *socket, const QByteArray &method, const QB
         info["width"] = m_width;
         info["height"] = m_height;
         info["viewers"] = viewers();
+        info["input"] = m_inputAllowed;
         respond(socket, 200, "OK", "application/json", jsons(info));
         return;
     }
     if (method == "POST" && path == "/api/input") {
+        // The host can turn the browser's input off; the page hears the same
+        // empty answer so it doesn't retry or complain.
+        if (!m_inputAllowed) {
+            respond(socket, 204, "No Content", "text/plain", {});
+            return;
+        }
         const QJsonObject event = QJsonDocument::fromJson(body).object();
         const QString type = event.value("t").toString();
         if (type == "m") {
@@ -265,9 +276,11 @@ void StreamServer::handle(QTcpSocket *socket, const QByteArray &method, const QB
             emit pointerScrolled(event.value("d").toDouble());
         } else if (type == "k") {
             const quint32 code = KeyMap::evdev(event.value("c").toString());
-            if (code != 0)
-                emit keyEvent(code, event.value("p").toInt() != 0,
+            if (code != 0) {
+                const QString typed = event.value("k").toString();
+                emit keyEvent(code, typed.isEmpty() ? QChar() : typed.at(0), event.value("p").toInt() != 0,
                               static_cast<quint32>(event.value("m").toInt()));
+            }
         }
         respond(socket, 204, "No Content", "text/plain", {});
         return;

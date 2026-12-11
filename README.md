@@ -40,10 +40,11 @@ offscreen.
    enter the password.
 4. The spare screen appears. The page takes over the pointer and keyboard; the
    bar at the top has a keyboard toggle, fullscreen, and a way out. The bar hides
-   when you stop moving the pointer.
+   when you stop moving the pointer. Untick **Allow input** in Spare to make the
+   other browser watch-only, mid-session.
 5. Put windows on the spare screen by dragging them there, or press **Send my
    window here** in Spare to move the window you were using before opening the
-   app.
+   app (the one most recently focused, not Spare itself).
 
 Spare removes the headless output when it stops and when it quits. If the app
 crashes, the next start cleans up the output it left behind.
@@ -74,6 +75,10 @@ password can't start or stop the screen.
   pointer positions into the spare screen, throttles motion to about 30 Hz, and
   injects the events with `zwlr_virtual_pointer_v1` and
   `zwp_virtual_keyboard_v1`.
+- Keys travel twice: the browser's physical `code` and, for printable keys, the
+  character it typed. The character is looked up in the host's XKB layout, so a
+  QWERTY viewer typing "z" gets a "z" on a Colemak host, while arrows, Enter,
+  and shortcuts still go by position.
 - The viewer page is generated with the current Omarchy colors and language, and
   the login is a generated eight-character password with the ambiguous characters
   (`0/o`, `1/l/i`) left out.

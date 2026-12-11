@@ -33,7 +33,10 @@ public:
     void move(double u, double v);
     void button(int evdevButton, bool pressed);
     void scroll(double steps);
-    void key(quint32 evdevCode, bool pressed, quint32 modifiers);
+    // evdevCode is the physical key; character, when printable, is what the
+    // viewer's browser says it typed, so the host's layout can type exactly
+    // that.
+    void key(quint32 evdevCode, QChar character, bool pressed, quint32 modifiers);
 
 signals:
     // A missing protocol or a dropped compositor connection. The host shows it

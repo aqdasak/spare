@@ -24,6 +24,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString qrSource READ qrSource NOTIFY qrSourceChanged)
     Q_PROPERTY(QString hostName READ hostName CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
+    Q_PROPERTY(bool inputAllowed READ inputAllowed WRITE setInputAllowed NOTIFY inputAllowedChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr, Theme *theme = nullptr, const QString &hyprctl = {},
@@ -42,6 +43,8 @@ public:
     QString qrSource() const { return m_qrSource; }
     QString hostName() const { return m_hostName; }
     QString address() const { return m_address; }
+    bool inputAllowed() const { return m_inputAllowed; }
+    void setInputAllowed(bool allowed);
 
     Q_INVOKABLE void start(int width, int height);
     Q_INVOKABLE void stop();
@@ -62,6 +65,7 @@ signals:
     void errorChanged();
     void qrSourceChanged();
     void addressChanged();
+    void inputAllowedChanged();
 
 private:
     static QString findAddress();
@@ -91,5 +95,6 @@ private:
     int m_screenHeight = 1080;
     bool m_running = false;
     bool m_starting = false;
+    bool m_inputAllowed = true;
     bool m_shutdown = false;
 };

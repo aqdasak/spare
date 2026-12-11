@@ -60,10 +60,11 @@ Backend::Backend(QObject *parent, Theme *theme, const QString &hyprctl, const QS
         if (m_input)
             m_input->scroll(steps);
     });
-    connect(m_server, &StreamServer::keyEvent, this, [this](quint32 code, bool pressed, quint32 modifiers) {
-        if (m_input)
-            m_input->key(code, pressed, modifiers);
-    });
+    connect(m_server, &StreamServer::keyEvent, this,
+            [this](quint32 code, QChar character, bool pressed, quint32 modifiers) {
+                if (m_input)
+                    m_input->key(code, character, pressed, modifiers);
+            });
 
     m_frames = new FrameSource(this);
     connect(m_frames, &FrameSource::frameReady, m_server, &StreamServer::broadcastFrame);
@@ -271,6 +272,15 @@ void Backend::setPassword(const QString &password) {
 
 void Backend::regeneratePassword() {
     setPassword(randomPassword());
+}
+
+void Backend::setInputAllowed(bool allowed) {
+    if (m_inputAllowed == allowed)
+        return;
+    m_inputAllowed = allowed;
+    if (m_server)
+        m_server->setInputAllowed(allowed);
+    emit inputAllowedChanged();
 }
 
 void Backend::sendFocusedWindow() {

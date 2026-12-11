@@ -371,6 +371,14 @@ ApplicationWindow {
                                 onClicked: backend.stop()
                             }
                             Item { Layout.fillWidth: true }
+                            CheckBox {
+                                objectName: "allowInput"
+                                text: qsTr("Allow input")
+                                checked: backend.inputAllowed
+                                onToggled: backend.inputAllowed = checked
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                            }
                         }
 
                         Label {

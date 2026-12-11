@@ -200,17 +200,28 @@
   }, { passive: false });
 
   function modifiers(event) {
-    return (event.shiftKey ? 1 : 0) | (event.ctrlKey ? 4 : 0) |
-           (event.altKey ? 8 : 0) | (event.metaKey ? 64 : 0);
+    let mods = (event.shiftKey ? 1 : 0) | (event.ctrlKey ? 4 : 0) |
+               (event.altKey ? 8 : 0) | (event.metaKey ? 64 : 0);
+    // AltGr shows up as Ctrl+Alt in most browsers, but it is how the character
+    // was typed, not a shortcut: the host layout already knows which
+    // modifiers its character needs.
+    if (event.getModifierState && event.getModifierState('AltGraph'))
+      mods &= ~(4 | 8);
+    return mods;
+  }
+  // A single character the browser can name, so the host can type it on its
+  // own layout whatever the viewer's keyboard is.
+  function typed(event) {
+    return !event.isComposing && event.key.length === 1 ? event.key : '';
   }
   window.addEventListener('keydown', event => {
     if (!keyboard) return;
-    send({ t: 'k', c: event.code, p: 1, m: modifiers(event) });
+    send({ t: 'k', c: event.code, k: typed(event), p: 1, m: modifiers(event) });
     event.preventDefault();
   });
   window.addEventListener('keyup', event => {
     if (!keyboard) return;
-    send({ t: 'k', c: event.code, p: 0, m: modifiers(event) });
+    send({ t: 'k', c: event.code, k: typed(event), p: 0, m: modifiers(event) });
     event.preventDefault();
   });
 
