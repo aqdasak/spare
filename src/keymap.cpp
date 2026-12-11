@@ -1,0 +1,74 @@
+#include "keymap.h"
+
+#include <QHash>
+
+namespace {
+
+QHash<QString, quint32> buildMap() {
+    QHash<QString, quint32> map;
+
+    // Letters follow the physical QWERTY rows, not the alphabet: KEY_A is 30
+    // but KEY_Z is 44. Digits likewise: KEY_1 is 2 and KEY_0 is 11.
+    const QHash<QString, quint32> letters{
+        {"KeyQ", 16}, {"KeyW", 17}, {"KeyE", 18}, {"KeyR", 19}, {"KeyT", 20},
+        {"KeyY", 21}, {"KeyU", 22}, {"KeyI", 23}, {"KeyO", 24}, {"KeyP", 25},
+        {"KeyA", 30}, {"KeyS", 31}, {"KeyD", 32}, {"KeyF", 33}, {"KeyG", 34},
+        {"KeyH", 35}, {"KeyJ", 36}, {"KeyK", 37}, {"KeyL", 38},
+        {"KeyZ", 44}, {"KeyX", 45}, {"KeyC", 46}, {"KeyV", 47}, {"KeyB", 48},
+        {"KeyN", 49}, {"KeyM", 50},
+    };
+    for (auto it = letters.begin(); it != letters.end(); ++it)
+        map.insert(it.key(), it.value());
+    map.insert("Digit1", 2);
+    map.insert("Digit2", 3);
+    map.insert("Digit3", 4);
+    map.insert("Digit4", 5);
+    map.insert("Digit5", 6);
+    map.insert("Digit6", 7);
+    map.insert("Digit7", 8);
+    map.insert("Digit8", 9);
+    map.insert("Digit9", 10);
+    map.insert("Digit0", 11);
+
+    const QHash<QString, quint32> named{
+        {"Escape", 1},        {"Backspace", 14},  {"Tab", 15},          {"Enter", 28},
+        {"NumpadEnter", 96},  {"ControlLeft", 29}, {"ControlRight", 97}, {"ShiftLeft", 42},
+        {"ShiftRight", 54},   {"AltLeft", 56},    {"AltRight", 100},    {"MetaLeft", 125},
+        {"MetaRight", 126},   {"ContextMenu", 127}, {"Space", 57},      {"CapsLock", 58},
+        {"Minus", 12},        {"Equal", 13},      {"BracketLeft", 26},  {"BracketRight", 27},
+        {"Backslash", 43},    {"Semicolon", 39},  {"Apostrophe", 40},   {"Backquote", 41},
+        {"Comma", 51},        {"Period", 52},     {"Slash", 53},        {"IntlBackslash", 86},
+        {"ArrowUp", 103},     {"ArrowLeft", 105}, {"ArrowRight", 106},  {"ArrowDown", 108},
+        {"Insert", 110},      {"Delete", 111},    {"Home", 102},        {"End", 107},
+        {"PageUp", 104},      {"PageDown", 109},  {"PrintScreen", 99},  {"ScrollLock", 70},
+        {"Pause", 119},       {"NumLock", 69},    {"NumpadMultiply", 55},{"NumpadAdd", 78},
+        {"NumpadSubtract", 74},{"NumpadDecimal", 83},{"NumpadDivide", 98}, {"Numpad0", 82},
+        {"Numpad1", 79},      {"Numpad2", 80},    {"Numpad3", 81},      {"Numpad4", 75},
+        {"Numpad5", 76},      {"Numpad6", 77},    {"Numpad7", 71},      {"Numpad8", 72},
+        {"Numpad9", 73},
+    };
+    for (auto it = named.begin(); it != named.end(); ++it)
+        map.insert(it.key(), it.value());
+
+    // F1 to F10 are 59 to 68, and F11 and F12 follow after 87 and 88.
+    map.insert("F1", 59);
+    map.insert("F2", 60);
+    map.insert("F3", 61);
+    map.insert("F4", 62);
+    map.insert("F5", 63);
+    map.insert("F6", 64);
+    map.insert("F7", 65);
+    map.insert("F8", 66);
+    map.insert("F9", 67);
+    map.insert("F10", 68);
+    map.insert("F11", 87);
+    map.insert("F12", 88);
+    return map;
+}
+
+} // namespace
+
+quint32 KeyMap::evdev(const QString &code) {
+    static const QHash<QString, quint32> map = buildMap();
+    return map.value(code, 0);
+}

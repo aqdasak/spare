@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Spare</title>
+  <desc>Two monitors: a dark one behind, and a bright yellow spare one in front.</desc>
+  <rect x="40" y="84" width="300" height="196" rx="24" fill="#1a1b26" stroke="#3b4261" stroke-width="10"/>
+  <rect x="42" y="88" width="296" height="150" rx="18" fill="#1a1b26"/>
+  <rect x="172" y="220" width="300" height="196" rx="24" fill="#FFD60A"/>
+  <g stroke="#0e0f17" stroke-width="11" stroke-linecap="round">
+    <path d="M288 418v34"/>
+    <path d="M240 456h96"/>
+  </g>
+  <g fill="#0e0f17" opacity="0.85">
+    <rect x="216" y="264" width="164" height="14" rx="7"/>
+    <rect x="216" y="298" width="112" height="14" rx="7"/>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Spare
+Name[da]=Spare
+Comment=Use another laptop's browser as a second screen
+Comment[da]=Brug en anden laptops browser som ekstra skærm
+Exec=spare
+Icon=spare
+Terminal=false
+Categories=Utility;
+Keywords=display;monitor;screen;remote;
+StartupWMClass=spare

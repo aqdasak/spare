@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>{{title}}</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root { --accent: {{accent}}; --accent-fg: {{accentForeground}}; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #000; cursor: none;
+    touch-action: none;
+    user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #screen {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  #stage { position: fixed; inset: 0; }
+  #lost {
+    position: fixed; inset: 0;
+    display: none; place-items: center;
+    color: #9a9a9a; font: 15px system-ui, sans-serif;
+    text-align: center; padding: 24px;
+  }
+  body.lost #lost { display: grid; }
+  #cursor {
+    position: fixed; left: 0; top: 0;
+    width: 22px; height: 22px;
+    margin: -3px 0 0 -3px;
+    pointer-events: none; z-index: 5;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .95));
+    will-change: transform;
+  }
+  #bar {
+    position: fixed; top: 14px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 9px 7px 12px;
+    border-radius: 11px;
+    background: rgba(18, 18, 20, .84);
+    color: #eee;
+    font: 13px system-ui, sans-serif;
+    backdrop-filter: blur(12px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+    z-index: 10;
+    cursor: default;
+    white-space: nowrap;
+    transition: opacity .22s ease;
+  }
+  #bar.hidden { opacity: 0; pointer-events: none; }
+  #dot { width: 8px; height: 8px; border-radius: 50%; background: #e5a13a; flex: none; }
+  #dot.live { background: #3ad07d; }
+  #state { min-width: 74px; }
+  #bar button {
+    border: 0; border-radius: 7px;
+    background: rgba(255, 255, 255, .1);
+    color: #eee;
+    padding: 5px 9px;
+    font: 12px system-ui, sans-serif;
+    cursor: pointer;
+  }
+  #bar button:hover { background: rgba(255, 255, 255, .2); }
+  #bar button.on { background: var(--accent); color: var(--accent-fg); }
+  #bar .sep { width: 1px; height: 18px; background: rgba(255, 255, 255, .16); }
+  #full { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="screen" alt="">
+  <div id="lost"></div>
+</div>
+<div id="cursor" aria-hidden="true">
+  <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+    <path d="M4 2.5v15.2l4.1-4.1 2.6 5.6 2.9-1.3-2.6-5.5h5.8z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/>
+  </svg>
+</div>
+<div id="bar">
+  <span id="dot"></span>
+  <span id="state"></span>
+  <span class="sep"></span>
+  <button id="kb"></button>
+  <button id="fs"></button>
+  <button id="stop">×</button>
+</div>
+<script id="spare-config" type="application/json">{{config}}</script>
+<script>
+(() => {
+  const config = JSON.parse(document.getElementById('spare-config').textContent);
+  const text = config.text;
+  const img = document.getElementById('screen');
+  const cursor = document.getElementById('cursor');
+  const bar = document.getElementById('bar');
+  const dot = document.getElementById('dot');
+  const state = document.getElementById('state');
+  const kbButton = document.getElementById('kb');
+  const fsButton = document.getElementById('fs');
+  const stopButton = document.getElementById('stop');
+  const lost = document.getElementById('lost');
+
+  let screen = { width: config.width, height: config.height };
+  let keyboard = true;
+  let lastMove = 0;
+  let pendingMove = null;
+  let hideBar = 0;
+
+  document.title = config.title;
+  kbButton.textContent = '⌨ ' + text.keyboard;
+  fsButton.textContent = '⛶ ' + text.fullscreen;
+  stopButton.title = text.stop;
+  kbButton.className = 'on';
+  state.textContent = text.waiting;
+  lost.textContent = text.waiting;
+
+  fetch('/api/info').then(r => r.ok ? r.json() : null).then(info => {
+    if (info && info.width > 0 && info.height > 0) screen = info;
+  }).catch(() => {});
+
+  function connect() {
+    img.src = '/stream?t=' + Date.now();
+  }
+  img.addEventListener('load', () => {
+    dot.classList.add('live');
+    state.textContent = text.live;
+    document.body.classList.remove('lost');
+  });
+  img.addEventListener('error', () => {
+    dot.classList.remove('live');
+    state.textContent = text.waiting;
+    document.body.classList.add('lost');
+    setTimeout(connect, 1500);
+  });
+  connect();
+
+  function send(event) {
+    fetch('/api/input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(event),
+      keepalive: true
+    }).catch(() => {});
+  }
+
+  function point(event) {
+    const rect = img.getBoundingClientRect();
+    const scale = Math.min(rect.width / screen.width, rect.height / screen.height);
+    const width = screen.width * scale;
+    const height = screen.height * scale;
+    const left = rect.left + (rect.width - width) / 2;
+    const top = rect.top + (rect.height - height) / 2;
+    const x = Math.min(1, Math.max(0, (event.clientX - left) / width));
+    const y = Math.min(1, Math.max(0, (event.clientY - top) / height));
+    return { x, y };
+  }
+
+  function move(event) {
+    cursor.style.transform = 'translate(' + event.clientX + 'px,' + event.clientY + 'px)';
+    showBar();
+    pendingMove = point(event);
+    const now = performance.now();
+    if (now - lastMove > 30) {
+      lastMove = now;
+      send({ t: 'm', x: pendingMove.x, y: pendingMove.y });
+      pendingMove = null;
+    }
+    requestAnimationFrame(function flush() {
+      if (pendingMove && performance.now() - lastMove > 30) {
+        lastMove = performance.now();
+        send({ t: 'm', x: pendingMove.x, y: pendingMove.y });
+        pendingMove = null;
+      }
+    });
+  }
+
+  window.addEventListener('pointermove', move, { passive: true });
+  window.addEventListener('pointerdown', event => {
+    if (event.target.closest('#bar')) return;
+    const p = point(event);
+    send({ t: 'm', x: p.x, y: p.y });
+    send({ t: 'b', b: event.button, p: 1 });
+    event.preventDefault();
+  });
+  window.addEventListener('pointerup', event => {
+    if (event.target.closest('#bar')) return;
+    send({ t: 'b', b: event.button, p: 0 });
+    event.preventDefault();
+  });
+  window.addEventListener('contextmenu', event => event.preventDefault());
+  window.addEventListener('wheel', event => {
+    const p = point(event);
+    send({ t: 'm', x: p.x, y: p.y });
+    send({ t: 's', d: -event.deltaY / 100 });
+    event.preventDefault();
+  }, { passive: false });
+
+  function modifiers(event) {
+    return (event.shiftKey ? 1 : 0) | (event.ctrlKey ? 4 : 0) |
+           (event.altKey ? 8 : 0) | (event.metaKey ? 64 : 0);
+  }
+  window.addEventListener('keydown', event => {
+    if (!keyboard) return;
+    send({ t: 'k', c: event.code, p: 1, m: modifiers(event) });
+    event.preventDefault();
+  });
+  window.addEventListener('keyup', event => {
+    if (!keyboard) return;
+    send({ t: 'k', c: event.code, p: 0, m: modifiers(event) });
+    event.preventDefault();
+  });
+
+  kbButton.addEventListener('click', () => {
+    keyboard = !keyboard;
+    kbButton.classList.toggle('on', keyboard);
+    kbButton.blur();
+    showBar();
+  });
+  fsButton.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+    fsButton.blur();
+    showBar();
+  });
+  stopButton.addEventListener('click', () => {
+    window.location.href = '/logout';
+  });
+
+  function showBar() {
+    bar.classList.remove('hidden');
+    clearTimeout(hideBar);
+    hideBar = setTimeout(() => {
+      if (!bar.matches(':hover')) bar.classList.add('hidden');
+    }, 2600);
+  }
+  bar.addEventListener('pointerenter', () => clearTimeout(hideBar));
+  document.addEventListener('fullscreenchange', () => {
+    fsButton.textContent = '⛶ ' + text.fullscreen;
+    showBar();
+  });
+  window.addEventListener('resize', showBar);
+  showBar();
+})();
+</script>
+</body>
+</html>

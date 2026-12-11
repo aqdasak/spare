@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{title}}</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  :root {
+    --accent: {{accent}};
+    --accent-fg: {{accentForeground}};
+    --bg: {{background}};
+    --fg: {{foreground}};
+    --line: color-mix(in srgb, var(--fg) 14%, transparent);
+    --muted: color-mix(in srgb, var(--fg) 55%, transparent);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  main { width: min(390px, 100%); }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .logo {
+    width: 46px; height: 46px; flex: none;
+    border-radius: 12px;
+    background: var(--accent); color: var(--accent-fg);
+    display: grid; place-items: center;
+    font-size: 22px; font-weight: 700;
+  }
+  h1 { font-size: 22px; font-weight: 650; margin: 0; letter-spacing: -.01em; }
+  .host { margin: 1px 0 0; font-size: 13.5px; color: var(--muted); }
+  form {
+    background: color-mix(in srgb, var(--fg) 4%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 22px;
+  }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 17px;
+    letter-spacing: .09em;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  button {
+    margin-top: 16px;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font: 600 16px system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.07); }
+  .error {
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: color-mix(in srgb, #ff453a 16%, transparent);
+    color: #ff756c;
+    font-size: 14px;
+  }
+  .hint { margin: 20px 4px 0; text-align: center; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <div class="logo">S</div>
+    <div>
+      <h1>{{title}}</h1>
+      <p class="host">{{hostname}}</p>
+    </div>
+  </div>
+  <form method="post" action="/login">
+    <label for="password">{{password}}</label>
+    <input id="password" name="password" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required autofocus>
+    {{error}}
+    <button type="submit">{{connect}}</button>
+  </form>
+  <p class="hint">{{hint}}</p>
+</main>
+</body>
+</html>
