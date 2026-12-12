@@ -116,6 +116,11 @@ void TrayMenu::setActions(const QList<Action> &actions) {
 
 uint TrayMenu::GetLayout(uint parentId, int recursionDepth, const QStringList &propertyNames,
                         TrayMenuItem &layout) {
+    return GetLayout(int(parentId), recursionDepth, propertyNames, layout);
+}
+
+uint TrayMenu::GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames,
+                        TrayMenuItem &layout) {
     Q_UNUSED(parentId);
     Q_UNUSED(propertyNames);
     layout = m_root;

@@ -743,11 +743,17 @@ private slots:
         QVERIFY(updated.first().first().toUInt() > 0);
 
         TrayMenuItem layout;
-        menu.GetLayout(0, -1, {}, layout);
+        menu.GetLayout(0u, -1, {}, layout);
         QCOMPARE(layout.children.size(), 3);
         QCOMPARE(layout.children.at(0).properties.value("label").toString(), QString("First"));
         QCOMPARE(layout.children.at(1).properties.value("type").toString(), QString("separator"));
         QCOMPARE(layout.children.at(2).properties.value("enabled").toBool(), false);
+
+        // The bar's client asks with an int parent id; the spec's is a uint.
+        TrayMenuItem fromBar;
+        menu.GetLayout(0, 1, {}, fromBar);
+        QCOMPARE(fromBar.children.size(), 3);
+        QCOMPARE(fromBar.children.at(0).properties.value("label").toString(), QString("First"));
 
         menu.Event(1, "clicked", QDBusVariant(), 0);
         QCOMPARE(clicks, 1);

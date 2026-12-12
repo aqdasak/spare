@@ -70,7 +70,11 @@ public:
     QStringList iconThemePath() const { return {}; }
 
 public slots:
+    // The spec says the parent id is a uint, but some clients (Quickshell's
+    // DBusMenu, in the bar) send an int, and D-Bus matches the signature
+    // exactly: both are exported.
     uint GetLayout(uint parentId, int recursionDepth, const QStringList &propertyNames, TrayMenuItem &layout);
+    uint GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames, TrayMenuItem &layout);
     TrayMenuPropertiesList GetGroupProperties(const QList<int> &ids, const QStringList &propertyNames);
     QDBusVariant GetProperty(int id, const QString &name);
     void Event(int id, const QString &eventId, const QDBusVariant &data, uint timestamp);
