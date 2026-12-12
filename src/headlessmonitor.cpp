@@ -250,9 +250,32 @@ void HeadlessMonitor::stopNow() {
 void HeadlessMonitor::moveFocusedWindowHere() {
     if (!active() || m_workspace <= 0)
         return;
+    moveFocusedWindowTo(m_workspace);
+}
+
+void HeadlessMonitor::moveFocusedWindowToHost() {
+    if (!active())
+        return;
+    run({"monitors", "-j"}, [this](bool ok, const QByteArray &json, const QByteArray &) {
+        if (!ok)
+            return;
+        int workspace = 0;
+        for (const QJsonObject &monitor : monitorsFrom(json)) {
+            if (monitor.value("name").toString() == m_name)
+                continue;
+            workspace = monitor.value("activeWorkspace").toObject().value("id").toInt();
+            if (workspace > 0)
+                break;
+        }
+        if (workspace > 0)
+            moveFocusedWindowTo(workspace);
+    });
+}
+
+void HeadlessMonitor::moveFocusedWindowTo(int workspace) {
     // The user just pressed a key in Spare, so the window to move is the one
     // focused before it: the lowest focus history that isn't Spare itself.
-    run({"clients", "-j"}, [this](bool ok, const QByteArray &json, const QByteArray &) {
+    run({"clients", "-j"}, [this, workspace](bool ok, const QByteArray &json, const QByteArray &) {
         if (!ok)
             return;
         QString address;
@@ -272,15 +295,15 @@ void HeadlessMonitor::moveFocusedWindowHere() {
         // Hyprland 0.57 dispatches Lua; older releases take the classic
         // argument. Try the current form first and fall back quietly.
         const QString lua = QStringLiteral("hl.dsp.window.move({ workspace = \"%1\", follow = false, window = \"address:%2\" })")
-                                .arg(m_workspace)
+                                .arg(workspace)
                                 .arg(address);
-        run({"dispatch", lua}, [this, address](bool moved, const QByteArray &, const QByteArray &) {
+        run({"dispatch", lua}, [this, address, workspace](bool moved, const QByteArray &, const QByteArray &) {
             if (moved)
                 return;
-            const QString workspace = QString::number(m_workspace);
+            const QString target = QString::number(workspace);
             run({"dispatch", "focuswindow", "address:" + address},
-                [this, workspace](bool, const QByteArray &, const QByteArray &) {
-                    run({"dispatch", "movetoworkspacesilent", workspace},
+                [this, target](bool, const QByteArray &, const QByteArray &) {
+                    run({"dispatch", "movetoworkspacesilent", target},
                         [](bool, const QByteArray &, const QByteArray &) {});
                 });
         });

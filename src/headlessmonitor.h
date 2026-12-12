@@ -43,6 +43,8 @@ public:
     // Blocking removal for when the app quits, keeping no output behind.
     void stopNow();
     void moveFocusedWindowHere();
+    // The same, but to a monitor that isn't the spare one.
+    void moveFocusedWindowToHost();
     void refresh();
 
     // Cleans up an output a previous run left behind after a crash.
@@ -63,6 +65,7 @@ private:
     void fail(const QString &message);
     void cancel();
     void remember(const QString &name);
+    void moveFocusedWindowTo(int workspace);
 
     QString m_hyprctl;
     QString m_stateFile;

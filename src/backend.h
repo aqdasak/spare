@@ -54,8 +54,12 @@ public:
 
     Q_INVOKABLE void start(int width, int height);
     Q_INVOKABLE void stop();
+    // Starts at the last resolution, or stops what is running: what the tray
+    // and the Space key do.
+    Q_INVOKABLE void toggleScreen();
     Q_INVOKABLE void regeneratePassword();
     Q_INVOKABLE void sendFocusedWindow();
+    Q_INVOKABLE void sendFocusedWindowToHost();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     // Called once when the app quits, and by the destructor: no output or port
     // stays behind.
@@ -104,6 +108,8 @@ private:
     int m_viewers = 0;
     int m_screenWidth = 1920;
     int m_screenHeight = 1080;
+    int m_lastWidth = 1920;
+    int m_lastHeight = 1080;
     bool m_running = false;
     bool m_starting = false;
     bool m_inputAllowed = true;

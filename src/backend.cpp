@@ -185,6 +185,8 @@ void Backend::start(int width, int height) {
     emit startingChanged();
     m_screenWidth = qMax(640, width);
     m_screenHeight = qMax(360, height);
+    m_lastWidth = m_screenWidth;
+    m_lastHeight = m_screenHeight;
     emit screenChanged();
 
     m_address = findAddress();
@@ -365,6 +367,13 @@ void Backend::regeneratePassword() {
     setPassword(randomPassword());
 }
 
+void Backend::toggleScreen() {
+    if (m_running)
+        stop();
+    else if (!m_starting)
+        start(m_lastWidth, m_lastHeight);
+}
+
 void Backend::setInputAllowed(bool allowed) {
     if (m_inputAllowed == allowed)
         return;
@@ -385,6 +394,11 @@ void Backend::setSecure(bool secure) {
 void Backend::sendFocusedWindow() {
     if (m_running)
         m_monitor->moveFocusedWindowHere();
+}
+
+void Backend::sendFocusedWindowToHost() {
+    if (m_running)
+        m_monitor->moveFocusedWindowToHost();
 }
 
 void Backend::copyToClipboard(const QString &text) const {

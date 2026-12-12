@@ -29,6 +29,7 @@
 #include "keymap.h"
 #include "streamserver.h"
 #include "theme.h"
+#include "trayicon.h"
 #include "translator.h"
 
 namespace {
@@ -310,7 +311,7 @@ QString fakeMonitor(const QString &directory) {
     script += "  if [ -f '" + at + "/created' ]; then cat '" + at + "/monitors-one.json';";
     script += " else cat '" + at + "/monitors-none.json'; fi\n  exit 0\nfi\n";
     script += "if [ \"$1\" = 'getoption' ]; then echo '{\"str\":\"de\"}'; exit 0; fi\n";
-    script += "if [ \"$1\" = 'clients' ]; then echo '[]'; exit 0; fi\n";
+    script += "if [ \"$1\" = 'clients' ]; then cat '" + at + "/clients.json' 2>/dev/null || echo '[]'; exit 0; fi\n";
     script += "echo ok\n";
     write(command, script);
     executable(command);
@@ -731,6 +732,30 @@ private slots:
         QCOMPARE(moved.count(), 1);
     }
 
+    void trayMenuOffersItsActions() {
+        TrayMenu menu;
+        int clicks = 0;
+        QSignalSpy updated(&menu, &TrayMenu::LayoutUpdated);
+        menu.setActions({{"First", true, false, [&clicks] { ++clicks; }},
+                         {QString(), true, true, {}},
+                         {"Second", false, false, [&clicks] { ++clicks; }}});
+        QCOMPARE(updated.count(), 1);
+        QVERIFY(updated.first().first().toUInt() > 0);
+
+        TrayMenuItem layout;
+        menu.GetLayout(0, -1, {}, layout);
+        QCOMPARE(layout.children.size(), 3);
+        QCOMPARE(layout.children.at(0).properties.value("label").toString(), QString("First"));
+        QCOMPARE(layout.children.at(1).properties.value("type").toString(), QString("separator"));
+        QCOMPARE(layout.children.at(2).properties.value("enabled").toBool(), false);
+
+        menu.Event(1, "clicked", QDBusVariant(), 0);
+        QCOMPARE(clicks, 1);
+        // A disabled entry does nothing, even when a client asks for it.
+        menu.Event(3, "clicked", QDBusVariant(), 0);
+        QCOMPARE(clicks, 1);
+    }
+
     void serverSpeaksHttps() {
         QTemporaryDir dir;
         QVERIFY(makeCertificate(dir.path()));
@@ -900,6 +925,34 @@ private slots:
         QVERIFY(QSettings(dir.path() + "/state.ini", QSettings::IniFormat).value("output").toString().isEmpty());
     }
 
+    void monitorSendsWindowsToEitherScreen() {
+        QTemporaryDir dir;
+        const QString command = fakeMonitor(dir.path());
+        QVERIFY(write(dir.path() + "/monitors-none.json", monitorsJson(false)));
+        QVERIFY(write(dir.path() + "/monitors-one.json", monitorsJson(true)));
+        // The most recently used window, and Spare itself above it.
+        QVERIFY(write(dir.path() + "/clients.json",
+                      R"([{"class":"foot","address":"0xabc","focusHistoryID":1},)"
+                      R"({"class":"spare","address":"0xdef","focusHistoryID":0}])"));
+
+        HeadlessMonitor monitor(command, dir.path() + "/state.ini");
+        QSignalSpy started(&monitor, &HeadlessMonitor::started);
+        monitor.start(1920, 1080);
+        QTRY_COMPARE_WITH_TIMEOUT(started.count(), 1, 5000);
+
+        monitor.moveFocusedWindowHere();
+        QTRY_VERIFY_WITH_TIMEOUT(readFile(dir.path() + "/calls").contains(
+                                    "hl.dsp.window.move({ workspace = \"7\", follow = false, window = \"address:0xabc\" })"),
+                                5000);
+
+        // The host monitor is the one that isn't the spare: workspace 1.
+        monitor.moveFocusedWindowToHost();
+        QTRY_VERIFY_WITH_TIMEOUT(readFile(dir.path() + "/calls").contains(
+                                    "hl.dsp.window.move({ workspace = \"1\", follow = false, window = \"address:0xabc\" })"),
+                                5000);
+        monitor.stop();
+    }
+
     void monitorRecoversAnOutputLeftOverFromACrash() {
         QTemporaryDir dir;
         const QString command = fakeMonitor(dir.path());
@@ -1039,6 +1092,7 @@ private slots:
         backend.setInputAllowed(false);
         QTRY_VERIFY(!allow->property("checked").toBool());
         backend.setInputAllowed(true);
+        QVERIFY(item(window->contentItem(), "stopAndExit"));
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY_WITH_TIMEOUT(!backend.running(), 5000);
 
@@ -1048,6 +1102,12 @@ private slots:
         // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        // Closing hides the window: the app lives on in the status bar.
+        window->close();
+        QTRY_VERIFY(!window->isVisible());
+        window->show();
+        QTRY_VERIFY(window->isVisible());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

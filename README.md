@@ -44,9 +44,14 @@ offscreen.
    bar at the top has a keyboard toggle, fullscreen, and a way out. The bar hides
    when you stop moving the pointer. Untick **Allow input** in Spare to make the
    other browser watch-only, mid-session.
-5. Put windows on the spare screen by dragging them there, or press **Send my
-   window here** in Spare to move the window you were using before opening the
-   app (the one most recently focused, not Spare itself).
+5. Put windows on the spare screen by dragging them there, or press **Send last
+   window to second monitor** in Spare to move the window you were using before
+   opening the app (the one most recently focused, not Spare itself).
+
+Closing the window doesn't stop anything: Spare keeps running in the status bar.
+Its tray menu shows the window again, starts or stops the spare screen, sends the
+last window to either monitor, or quits. **Stop and Exit** in the window stops
+the screen and quits in one go.
 
 Spare removes the headless output when it stops and when it quits. If the app
 crashes, the next start cleans up the output it left behind.
@@ -84,6 +89,9 @@ password can't start or stop the screen.
 - The viewer page is generated with the current Omarchy colors and language, and
   the login is a generated eight-character password with the ambiguous characters
   (`0/o`, `1/l/i`) left out.
+- The status bar icon is a StatusNotifierItem with a D-Bus menu, the standard a
+  bar like Omarchy's shell tray understands; closing the window only hides it,
+  and the app quits when the tray says so.
 
 ## Security
 

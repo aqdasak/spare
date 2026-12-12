@@ -12,12 +12,16 @@
 
 #include "backend.h"
 #include "theme.h"
+#include "trayicon.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("spare");
     app.setApplicationVersion("0.1.0");
+    // Closing the window hides it: the tray icon keeps the app running until
+    // it is quit from there or from the window's Stop and Exit.
+    app.setQuitOnLastWindowClosed(false);
 
     // Matches the window to spare.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -45,6 +49,14 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    // The status bar icon, and with it the background life of the app. The
+    // offscreen screenshot harness doesn't need one, and in a test there may
+    // be no session bus at all.
+    if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
+        if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().constFirst()))
+            new TrayIcon(&backend, window, &app);
+    }
+
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
     // press the keys in OMARCHY_LOOK_KEYS through the window's Shortcuts,
@@ -70,7 +82,9 @@ int main(int argc, char *argv[]) {
         QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
             if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
                 window->grabWindow().save(shot);
-            QCoreApplication::quit();
+            // exit(), not quit(): quit() closes the window first, and the
+            // window's close handler hides it instead.
+            QCoreApplication::exit(0);
         });
     }
 

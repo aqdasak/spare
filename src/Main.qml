@@ -30,6 +30,12 @@ ApplicationWindow {
     property bool copiedUrl: false
     property bool copiedPassword: false
 
+    // Closing hides instead of quitting: the tray icon keeps the app going.
+    onClosing: close => {
+        close.accepted = false
+        win.hide()
+    }
+
     function startOrStop() {
         if (backend.running)
             backend.stop()
@@ -40,7 +46,7 @@ ApplicationWindow {
 
     Shortcut { sequence: "Space"; enabled: !win.typing; onActivated: win.startOrStop() }
     Shortcut { sequence: "W"; enabled: !win.typing && backend.running; onActivated: backend.sendFocusedWindow() }
-    Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; enabled: !win.typing; onActivated: Qt.exit(0) }
     Shortcut {
         sequence: "?"
         enabled: !win.typing
@@ -283,6 +289,15 @@ ApplicationWindow {
                                         font.pixelSize: 13
                                         opacity: 0.75
                                     }
+                                    Item { Layout.fillWidth: true }
+                                    CheckBox {
+                                        objectName: "allowInput"
+                                        text: qsTr("Allow input")
+                                        checked: backend.inputAllowed
+                                        onToggled: backend.inputAllowed = checked
+                                        Material.roundedScale: theme.radius
+                                        focusPolicy: Qt.NoFocus
+                                    }
                                 }
 
                                 ColumnLayout {
@@ -382,7 +397,7 @@ ApplicationWindow {
                             spacing: 10
 
                             Button {
-                                text: qsTr("Send my window here")
+                                text: qsTr("Send last window to second monitor")
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
                                 onClicked: backend.sendFocusedWindow()
@@ -393,20 +408,22 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 onClicked: backend.stop()
                             }
-                            Item { Layout.fillWidth: true }
-                            CheckBox {
-                                objectName: "allowInput"
-                                text: qsTr("Allow input")
-                                checked: backend.inputAllowed
-                                onToggled: backend.inputAllowed = checked
+                            Button {
+                                objectName: "stopAndExit"
+                                text: qsTr("Stop and Exit")
                                 Material.roundedScale: theme.radius
                                 focusPolicy: Qt.NoFocus
+                                onClicked: {
+                                    backend.stop()
+                                    Qt.exit(0)
+                                }
                             }
+                            Item { Layout.fillWidth: true }
                         }
 
                         Label {
                             Layout.fillWidth: true
-                            text: qsTr("Send my window here moves the window you were using before Spare.")
+                            text: qsTr("Send last window to second monitor moves the window you were using before Spare.")
                             font.pixelSize: 12
                             opacity: 0.5
                             wrapMode: Text.Wrap
@@ -480,6 +497,15 @@ ApplicationWindow {
                     }
                     Label { text: modelData.action }
                 }
+            }
+
+            Label {
+                Layout.maximumWidth: 320
+                Layout.topMargin: 6
+                text: qsTr("Closing the window keeps Spare running in the status bar.")
+                font.pixelSize: 12
+                opacity: 0.6
+                wrapMode: Text.Wrap
             }
         }
     }
