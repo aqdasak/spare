@@ -7,11 +7,15 @@
 #include "theme.h"
 
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QNetworkInterface>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QSettings>
+#include <QSslCertificate>
+#include <QSslKey>
 #include <QStandardPaths>
 #include <QSysInfo>
 
@@ -44,6 +48,8 @@ Backend::Backend(QObject *parent, Theme *theme, const QString &hyprctl, const QS
     if (directory.isEmpty())
         directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     QDir().mkpath(directory);
+    m_stateDirectory = directory;
+    m_secure = QSettings(directory + "/state.ini", QSettings::IniFormat).value("https").toBool();
 
     m_server = new StreamServer(this);
     connect(m_server, &StreamServer::viewersChanged, this,
@@ -183,6 +189,37 @@ void Backend::start(int width, int height) {
 
     m_address = findAddress();
     emit addressChanged();
+    // HTTPS needs a certificate first, and making one runs openssl: that must
+    // not block the window, so the session continues from its callback.
+    if (m_secure) {
+        ensureCertificate([this](bool ok) {
+            if (!m_starting)
+                return;
+            if (!ok) {
+                m_starting = false;
+                emit startingChanged();
+                setError(tr("Could not create the certificate."));
+                return;
+            }
+            beginSession(m_screenWidth, m_screenHeight);
+        });
+    } else {
+        beginSession(m_screenWidth, m_screenHeight);
+    }
+}
+
+void Backend::beginSession(int width, int height) {
+    if (m_secure) {
+        if (!loadCertificate()) {
+            m_starting = false;
+            emit startingChanged();
+            setError(tr("Could not read the certificate."));
+            return;
+        }
+        m_server->setSecure(true);
+    } else {
+        m_server->setSecure(false);
+    }
     setupServer();
     if (!m_server->isListening()) {
         m_starting = false;
@@ -191,12 +228,66 @@ void Backend::start(int width, int height) {
         return;
     }
 
-    m_url = QStringLiteral("http://%1:%2").arg(m_address.isEmpty() ? "localhost" : m_address).arg(m_port);
+    const QString host = m_address.isEmpty() ? QStringLiteral("localhost") : m_address;
+    m_url = QStringLiteral("%1://%2:%3").arg(m_secure ? "https" : "http", host).arg(m_port);
     emit urlChanged();
     makeQr();
-    m_server->setScreenSize(m_screenWidth, m_screenHeight);
+    m_server->setScreenSize(width, height);
     m_frames->configure(m_grim, {}, 24, 75, 0);
-    m_monitor->start(m_screenWidth, m_screenHeight);
+    m_monitor->start(width, height);
+}
+
+void Backend::ensureCertificate(const std::function<void(bool)> &done) {
+    const QString certificate = m_stateDirectory + "/cert.pem";
+    const QString key = m_stateDirectory + "/key.pem";
+    const QString marker = m_stateDirectory + "/cert-address";
+    QFile remembered(marker);
+    if (QFile::exists(certificate) && QFile::exists(key) && remembered.open(QIODevice::ReadOnly)
+        && QString::fromUtf8(remembered.readAll()).trimmed() == m_address) {
+        done(true);
+        return;
+    }
+
+    // The address is part of the certificate, so an address change starts over:
+    // otherwise the browser warns about a name mismatch on top of the
+    // self-signed warning.
+    const QString ip = m_address.isEmpty() ? QStringLiteral("127.0.0.1") : m_address;
+    const QStringList names{"IP:" + ip, "IP:127.0.0.1", "DNS:localhost", "DNS:" + m_hostName};
+    auto *process = new QProcess(this);
+    connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, process, certificate, key, marker, done](int code, QProcess::ExitStatus status) {
+                process->deleteLater();
+                if (code != 0 || status != QProcess::NormalExit) {
+                    done(false);
+                    return;
+                }
+                QFile::setPermissions(key, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                QFile file(marker);
+                if (file.open(QIODevice::WriteOnly))
+                    file.write(m_address.toUtf8());
+                done(true);
+            });
+    connect(process, &QProcess::errorOccurred, this, [process, done](QProcess::ProcessError) {
+        process->deleteLater();
+        done(false);
+    });
+    process->start(QStringLiteral("openssl"),
+                   {"req", "-x509", "-newkey", "rsa:2048", "-sha256", "-days", "3650", "-nodes",
+                    "-subj", "/CN=spare", "-addext", "subjectAltName=" + names.join(','),
+                    "-keyout", key, "-out", certificate});
+}
+
+bool Backend::loadCertificate() {
+    QFile certificateFile(m_stateDirectory + "/cert.pem");
+    QFile keyFile(m_stateDirectory + "/key.pem");
+    if (!certificateFile.open(QIODevice::ReadOnly) || !keyFile.open(QIODevice::ReadOnly))
+        return false;
+    const QSslCertificate certificate(certificateFile.readAll(), QSsl::Pem);
+    const QSslKey key(keyFile.readAll(), QSsl::Rsa, QSsl::Pem);
+    if (certificate.isNull() || key.isNull())
+        return false;
+    m_server->setCertificate(certificate, key);
+    return true;
 }
 
 void Backend::sessionStarted() {
@@ -281,6 +372,14 @@ void Backend::setInputAllowed(bool allowed) {
     if (m_server)
         m_server->setInputAllowed(allowed);
     emit inputAllowedChanged();
+}
+
+void Backend::setSecure(bool secure) {
+    if (m_secure == secure)
+        return;
+    m_secure = secure;
+    QSettings(m_stateDirectory + "/state.ini", QSettings::IniFormat).setValue("https", secure);
+    emit secureChanged();
 }
 
 void Backend::sendFocusedWindow() {

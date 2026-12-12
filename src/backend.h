@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QString>
 
+#include <functional>
+
 class Theme;
 class HeadlessMonitor;
 class StreamServer;
@@ -25,6 +27,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString hostName READ hostName CONSTANT)
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
     Q_PROPERTY(bool inputAllowed READ inputAllowed WRITE setInputAllowed NOTIFY inputAllowedChanged)
+    Q_PROPERTY(bool secure READ secure WRITE setSecure NOTIFY secureChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr, Theme *theme = nullptr, const QString &hyprctl = {},
@@ -45,6 +48,9 @@ public:
     QString address() const { return m_address; }
     bool inputAllowed() const { return m_inputAllowed; }
     void setInputAllowed(bool allowed);
+    // HTTPS with a self-signed certificate, made on first use.
+    bool secure() const { return m_secure; }
+    void setSecure(bool secure);
 
     Q_INVOKABLE void start(int width, int height);
     Q_INVOKABLE void stop();
@@ -66,9 +72,13 @@ signals:
     void qrSourceChanged();
     void addressChanged();
     void inputAllowedChanged();
+    void secureChanged();
 
 private:
     static QString findAddress();
+    void beginSession(int width, int height);
+    void ensureCertificate(const std::function<void(bool)> &done);
+    bool loadCertificate();
     void setupServer();
     void sessionStarted();
     void resetSession();
@@ -83,6 +93,7 @@ private:
     RemoteInput *m_input = nullptr;
     QString m_hyprctl;
     QString m_grim;
+    QString m_stateDirectory;
     QString m_password;
     QString m_url;
     QString m_error;
@@ -96,5 +107,6 @@ private:
     bool m_running = false;
     bool m_starting = false;
     bool m_inputAllowed = true;
+    bool m_secure = false;
     bool m_shutdown = false;
 };

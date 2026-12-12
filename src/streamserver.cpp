@@ -7,6 +7,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRandomGenerator>
+#include <QSslConfiguration>
+#include <QSslServer>
+#include <QSslSocket>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QUrl>
@@ -33,8 +36,7 @@ QByteArray jsons(const QJsonObject &object) {
 
 } // namespace
 
-StreamServer::StreamServer(QObject *parent) : QObject(parent), m_server(new QTcpServer(this)) {
-    connect(m_server, &QTcpServer::newConnection, this, &StreamServer::accept);
+StreamServer::StreamServer(QObject *parent) : QObject(parent) {
     newToken();
 }
 
@@ -54,9 +56,34 @@ bool StreamServer::listen(quint16 port) {
     newToken();
     if (m_password.isEmpty())
         m_password = QStringLiteral("spare");
-    if (!m_server->listen(QHostAddress::Any, port))
-        return false;
-    return true;
+    // The socket type follows the mode, so a switch between HTTP and HTTPS
+    // starts a fresh server.
+    if (!m_server || m_serverSecure != m_secure) {
+        if (m_server) {
+            m_server->close();
+            m_server->deleteLater();
+        }
+        if (m_secure) {
+            auto *server = new QSslServer(this);
+            QSslConfiguration configuration = QSslConfiguration::defaultConfiguration();
+            configuration.setLocalCertificate(m_certificate);
+            configuration.setPrivateKey(m_privateKey);
+            // The viewer checks nothing either: the certificate is self-signed.
+            configuration.setPeerVerifyMode(QSslSocket::VerifyNone);
+            configuration.setProtocol(QSsl::TlsV1_2OrLater);
+            server->setSslConfiguration(configuration);
+            server->setHandshakeTimeout(5000);
+            m_server = server;
+        } else {
+            m_server = new QTcpServer(this);
+        }
+        m_serverSecure = m_secure;
+        // pendingConnectionAvailable, not newConnection: with TLS the socket is
+        // only added to the queue once its handshake has finished, and
+        // newConnection already fired for the raw TCP connection before that.
+        connect(m_server, &QTcpServer::pendingConnectionAvailable, this, &StreamServer::accept);
+    }
+    return m_server->listen(QHostAddress::Any, port);
 }
 
 void StreamServer::close() {
@@ -69,7 +96,7 @@ void StreamServer::close() {
         socket->deleteLater();
     }
     m_connections.clear();
-    if (m_server->isListening())
+    if (m_server && m_server->isListening())
         m_server->close();
     m_lastFrame.clear();
     if (hadViewers)
@@ -77,11 +104,11 @@ void StreamServer::close() {
 }
 
 bool StreamServer::isListening() const {
-    return m_server->isListening();
+    return m_server && m_server->isListening();
 }
 
 quint16 StreamServer::port() const {
-    return m_server->serverPort();
+    return m_server ? m_server->serverPort() : 0;
 }
 
 void StreamServer::setPassword(const QString &password) {
@@ -100,6 +127,15 @@ void StreamServer::setScreenSize(int width, int height) {
 
 void StreamServer::setInputAllowed(bool allowed) {
     m_inputAllowed = allowed;
+}
+
+void StreamServer::setSecure(bool secure) {
+    m_secure = secure;
+}
+
+void StreamServer::setCertificate(const QSslCertificate &certificate, const QSslKey &key) {
+    m_certificate = certificate;
+    m_privateKey = key;
 }
 
 void StreamServer::setTheme(const QColor &accent, const QColor &accentForeground, const QColor &background,
@@ -121,6 +157,10 @@ void StreamServer::accept() {
         m_connections.insert(socket, Connection{});
         connect(socket, &QTcpSocket::readyRead, this, [this, socket] { read(socket); });
         connect(socket, &QTcpSocket::disconnected, this, [this, socket] { drop(socket); });
+        // With TLS the handshake finishes and the first request can arrive
+        // before this slot runs, so its readyRead is already past.
+        if (socket->bytesAvailable() > 0)
+            read(socket);
     }
 }
 

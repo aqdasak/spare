@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -14,6 +15,9 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSslCertificate>
+#include <QSslKey>
+#include <QSslSocket>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -332,6 +336,29 @@ QString fakeGrim(const QString &directory, bool works) {
         write(command, "#!/bin/bash\nexit 1\n");
     executable(command);
     return command;
+}
+
+// A self-signed certificate for the tests that speak TLS.
+bool makeCertificate(const QString &directory) {
+    QProcess openssl;
+    openssl.start("openssl", {"req", "-x509", "-newkey", "rsa:2048", "-sha256", "-days", "1", "-nodes",
+                              "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost",
+                              "-keyout", directory + "/key.pem", "-out", directory + "/cert.pem"});
+    return openssl.waitForFinished(30000) && openssl.exitCode() == 0
+           && QFile::exists(directory + "/cert.pem") && QFile::exists(directory + "/key.pem");
+}
+
+// Reads from a socket until the reply has the needle, letting the event loop
+// run in between: the server lives in this thread too.
+QByteArray readUntil(QIODevice *socket, const QByteArray &needle, int ms = 5000) {
+    QByteArray reply;
+    QElapsedTimer clock;
+    clock.start();
+    while (!reply.contains(needle) && clock.elapsed() < ms) {
+        QTest::qWait(10);
+        reply += socket->readAll();
+    }
+    return reply;
 }
 
 } // namespace
@@ -704,6 +731,36 @@ private slots:
         QCOMPARE(moved.count(), 1);
     }
 
+    void serverSpeaksHttps() {
+        QTemporaryDir dir;
+        QVERIFY(makeCertificate(dir.path()));
+        QFile certificateFile(dir.path() + "/cert.pem"), keyFile(dir.path() + "/key.pem");
+        QVERIFY(certificateFile.open(QIODevice::ReadOnly));
+        QVERIFY(keyFile.open(QIODevice::ReadOnly));
+        const QSslCertificate certificate(certificateFile.readAll(), QSsl::Pem);
+        const QSslKey key(keyFile.readAll(), QSsl::Rsa, QSsl::Pem);
+        QVERIFY(!certificate.isNull());
+        QVERIFY(!key.isNull());
+
+        StreamServer server;
+        server.setPassword("pass");
+        server.setSecure(true);
+        server.setCertificate(certificate, key);
+        QVERIFY(server.listen(0));
+        QVERIFY(server.isListening());
+
+        QSslSocket socket;
+        // The certificate is self-signed, so the viewer checks nothing.
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        socket.connectToHostEncrypted("127.0.0.1", server.port());
+        QTRY_VERIFY_WITH_TIMEOUT(socket.isEncrypted(), 5000);
+        socket.write("GET / HTTP/1.1\r\nHost: spare\r\n\r\n");
+        const QByteArray reply = readUntil(&socket, "Spare");
+        QVERIFY2(reply.startsWith("HTTP/1.1 200"), reply.constData());
+        QVERIFY(reply.contains("Spare"));
+        socket.disconnectFromHost();
+    }
+
     void serverSlowsDownPasswordGuessing() {
         StreamServer server;
         server.setPassword("right");
@@ -904,6 +961,27 @@ private slots:
         backend.stop();
         QTRY_VERIFY(!backend.running());
         QTRY_VERIFY_WITH_TIMEOUT(readFile(dir.path() + "/calls").contains("output remove HEADLESS-1"), 5000);
+
+        // HTTPS: the same session over TLS with a self-signed certificate the
+        // backend makes itself, and a URL that says so.
+        backend.setSecure(true);
+        QVERIFY(backend.secure());
+        backend.start(1280, 720);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.running(), 15000);
+        QVERIFY2(backend.url().startsWith("https://"), qPrintable(backend.url()));
+        QVERIFY(QFile::exists(dir.path() + "/cert.pem"));
+        QVERIFY(QFile::exists(dir.path() + "/key.pem"));
+
+        QSslSocket socket;
+        socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        socket.connectToHostEncrypted("127.0.0.1", static_cast<quint16>(QUrl(backend.url()).port()));
+        QTRY_VERIFY_WITH_TIMEOUT(socket.isEncrypted(), 5000);
+        socket.write("GET / HTTP/1.1\r\nHost: spare\r\n\r\n");
+        const QByteArray reply = readUntil(&socket, "Spare");
+        QVERIFY(reply.startsWith("HTTP/1.1 200"));
+        socket.disconnectFromHost();
+        backend.stop();
+        QTRY_VERIFY(!backend.running());
     }
 
     void windowLoadsAndAnswersTheKeyboard() {
@@ -938,6 +1016,13 @@ private slots:
         auto *start = item(window->contentItem(), "startButton");
         QVERIFY(start);
         QVERIFY(start->property("visible").toBool());
+        // The HTTPS toggle follows the backend, and starts off.
+        auto *https = item(window->contentItem(), "useHttps");
+        QVERIFY(https);
+        QVERIFY(!https->property("checked").toBool());
+        backend.setSecure(true);
+        QTRY_VERIFY(https->property("checked").toBool());
+        backend.setSecure(false);
         // The caption reads on the accent: black on the fallback yellow.
         auto *caption = start->property("contentItem").value<QQuickItem *>();
         QVERIFY(caption);

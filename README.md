@@ -15,9 +15,10 @@ display.
 - `grim` to capture the spare output
 - Qt 6 with Qt Quick, Qt Network, and Qt DBus
 - `qrencode` for the QR code (optional; the address is also shown and copyable)
+- `openssl` for the self-signed certificate when HTTPS is on
 
 On Arch, the packages are `hyprland`, `grim`, `qt6-base`, `qt6-declarative`,
-`qt6-svg`, `qt6-wayland`, `wayland`, `libxkbcommon`, and optionally
+`qt6-svg`, `qt6-wayland`, `wayland`, `libxkbcommon`, `openssl`, and optionally
 `qrencode`.
 
 ## Build and try it
@@ -33,7 +34,8 @@ offscreen.
 ## Use
 
 1. Open Spare here on the desktop. Pick a resolution and, if you like, a
-   different password.
+   different password. Tick **Use HTTPS** to encrypt the stream and the input
+   (see [Security](#security)).
 2. Press **Start spare screen**. Hyprland creates the monitor and the app shows
    the address, the password, and a QR code.
 3. On the other laptop, open the address in a browser (or scan the QR code) and
@@ -85,9 +87,18 @@ password can't start or stop the screen.
 
 ## Security
 
-This is a screen-sharing tool for a trusted local network, and it speaks plain
-HTTP: the picture and your keystrokes are not encrypted, so anyone who can watch
-the network can see them. Do not forward the port or expose it to the internet.
+This is a screen-sharing tool for a trusted local network. By default it speaks
+plain HTTP: the picture and your keystrokes are not encrypted, so anyone who can
+watch the network can see them. Do not forward the port or expose it to the
+internet.
+
+**Use HTTPS** wraps the same server in TLS with a certificate Spare makes itself
+(with `openssl`) on first use, stored in `~/.config/spare/`. There is no public
+certificate authority for a private address, so the certificate is self-signed:
+each browser shows "not private" once, and you click through it (on Chrome,
+*Advanced* → *Proceed*). After that the stream and input are encrypted. If the
+machine's address changes, Spare makes a new certificate, since the address is
+part of it.
 
 The password is checked in constant time. A wrong password is rate-limited
 (eight misses close the login for a minute), and a session cookie is issued only

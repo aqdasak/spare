@@ -189,6 +189,29 @@ ApplicationWindow {
                             }
                         }
 
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            CheckBox {
+                                id: https
+                                objectName: "useHttps"
+                                text: qsTr("Use HTTPS")
+                                checked: backend.secure
+                                onToggled: backend.secure = checked
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: https.checked
+                                text: qsTr("The browser warns once about the self-signed certificate.")
+                                font.pixelSize: 12
+                                opacity: 0.5
+                                wrapMode: Text.Wrap
+                            }
+                        }
+
                         Button {
                             id: startButton
                             objectName: "startButton"

@@ -4,6 +4,8 @@
 #include <QHash>
 #include <QObject>
 #include <QSet>
+#include <QSslCertificate>
+#include <QSslKey>
 #include <QString>
 
 class QTcpServer;
@@ -32,6 +34,11 @@ public:
     // Whether the browser's mouse and keyboard reach the host at all.
     void setInputAllowed(bool allowed);
     bool inputAllowed() const { return m_inputAllowed; }
+    // TLS, with the certificate the host generated. A secure server needs a
+    // certificate before listen().
+    void setSecure(bool secure);
+    bool secure() const { return m_secure; }
+    void setCertificate(const QSslCertificate &certificate, const QSslKey &key);
     void setTheme(const QColor &accent, const QColor &accentForeground, const QColor &background,
                   const QColor &foreground);
 
@@ -67,7 +74,8 @@ private:
     void newToken();
     QString peer(QTcpSocket *socket) const;
 
-    QTcpServer *m_server;
+    QTcpServer *m_server = nullptr;
+    bool m_serverSecure = false;
     QHash<QTcpSocket *, Connection> m_connections;
     QSet<QTcpSocket *> m_clients;
     QByteArray m_lastFrame;
@@ -83,4 +91,7 @@ private:
     QHash<QString, int> m_failures;
     QHash<QString, qint64> m_blockedUntil;
     bool m_inputAllowed = true;
+    bool m_secure = false;
+    QSslCertificate m_certificate;
+    QSslKey m_privateKey;
 };
