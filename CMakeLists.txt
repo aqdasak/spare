@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(spare LANGUAGES C CXX)
+project(spare VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,8 @@ target_compile_options(spare_core PUBLIC -Wall -Wextra)
 
 add_executable(spare src/main.cpp src/resources.qrc)
 target_link_libraries(spare PRIVATE spare_core)
+# One source of truth for the version: CMakeLists.txt, and the tag matches it.
+target_compile_definitions(spare PRIVATE SPARE_VERSION="${PROJECT_VERSION}")
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
