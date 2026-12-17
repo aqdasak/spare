@@ -18,7 +18,7 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("spare");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(QStringLiteral(SPARE_VERSION));
     // Closing the window hides it: the tray icon keeps the app running until
     // it is quit from there or from the window's Stop and Exit.
     app.setQuitOnLastWindowClosed(false);
